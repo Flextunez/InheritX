@@ -6,16 +6,13 @@
 //! this crate.
 
 use axum::http::{Request, StatusCode};
-use inheritx_backend::{
-    create_router, AppState, DbManager, PlanCache,
-};
+use inheritx_backend::{create_router, AppState, DbManager, PlanCache};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-async fn pool()
- -> Option<sqlx::PgPool> {
+async fn pool() -> Option<sqlx::PgPool> {
     let url = std::env::var("WATCHDOG_TEST_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .ok()?;
@@ -103,8 +100,9 @@ async fn readable(api: &axum::Router, method: &str, uri: &str) -> (StatusCode, V
         .unwrap();
     let response = api.clone().oneshot(request).await.unwrap();
     let status = response.status();
-    let body_bytes =
-        axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
     (status, body)
 }
@@ -119,29 +117,28 @@ async fn with_body(
     let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header(
-            axum::http::header::CONTENT_TYPE,
-            "application/json",
-        )
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
         .header(axum::http::header::USER_AGENT, "InheritX-Test/1.0");
     if let Some(token) = token {
-        request = request.header(
-            axum::http::header::AUTHORIZATION,
-            format!("Bearer {token}"),
-        );
+        request = request.header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"));
     }
-    let request = request.body(axum::body::Body::from(body.to_string())).unwrap();
+    let request = request
+        .body(axum::body::Body::from(body.to_string()))
+        .unwrap();
     let response = api.clone().oneshot(request).await.unwrap();
     let status = response.status();
-    let body_bytes =
-        axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
     (status, body)
 }
 
 #[tokio::test]
 async fn pool_state_without_config_returns_service_unavailable() {
-    let pool = pool().await.expect("DATABASE_URL must be reachable for this test");
+    let pool = pool()
+        .await
+        .expect("DATABASE_URL must be reachable for this test");
     let app = app(pool);
 
     let (status, body) = readable(&app, "GET", "/api/lending/pool-state").await;
@@ -151,18 +148,26 @@ async fn pool_state_without_config_returns_service_unavailable() {
 
 #[tokio::test]
 async fn user_shares_without_config_returns_service_unavailable() {
-    let pool = pool().await.expect("DATABASE_URL must be reachable for this test");
+    let pool = pool()
+        .await
+        .expect("DATABASE_URL must be reachable for this test");
     let app = app(pool);
 
-    let (status, body) =
-        readable(&app, "GET", "/api/lending/shares/GABCDEFABCDEFABCDEFABCDEFABCDEDG").await;
+    let (status, body) = readable(
+        &app,
+        "GET",
+        "/api/lending/shares/GABCDEFABCDEFABCDEFABCDEFABCDEDG",
+    )
+    .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(body["error"].is_string());
 }
 
 #[tokio::test]
 async fn recommendation_rejects_non_owned_plan() {
-    let pool = pool().await.expect("DATABASE_URL must be reachable for this test");
+    let pool = pool()
+        .await
+        .expect("DATABASE_URL must be reachable for this test");
     let owner = "GOWNER".to_string();
     let other = "GOTHER".to_string();
 
@@ -184,18 +189,13 @@ async fn recommendation_rejects_non_owned_plan() {
 
 #[tokio::test]
 async fn recommendation_requires_a_positive_plan_balance() {
-    let pool = pool().await.expect("DATABASE_URL must be reachable for this test");
+    let pool = pool()
+        .await
+        .expect("DATABASE_URL must be reachable for this test");
     let owner = "GOWNER".to_string();
     let token = build_token(&owner, "user");
 
-    let plan_id = seed_plan(
-        &pool,
-        &owner,
-        "USDC",
-        "0.00".parse().unwrap(),
-        Some(9),
-    )
-    .await;
+    let plan_id = seed_plan(&pool, &owner, "USDC", "0.00".parse().unwrap(), Some(9)).await;
     let app = app(pool);
 
     let (status, body) = with_body(
@@ -212,18 +212,13 @@ async fn recommendation_requires_a_positive_plan_balance() {
 
 #[tokio::test]
 async fn recommendation_can_persist_and_be_answered() {
-    let pool = pool().await.expect("DATABASE_URL must be reachable for this test");
+    let pool = pool()
+        .await
+        .expect("DATABASE_URL must be reachable for this test");
     let owner = "GOWNER".to_string();
     let other = "GOTHER".to_string();
 
-    let plan_id = seed_plan(
-        &pool,
-        &owner,
-        "USDC",
-        "10000.00".parse().unwrap(),
-        Some(11),
-    )
-    .await;
+    let plan_id = seed_plan(&pool, &owner, "USDC", "10000.00".parse().unwrap(), Some(11)).await;
     let app = app(pool);
     let owner_token = build_token(&owner, "user");
 
@@ -251,7 +246,7 @@ async fn recommendation_can_persist_and_be_answered() {
     .await;
     assert_eq!(accept_status, StatusCode::OK);
     assert_eq!(accept_body["status"], "accepted");
-    assert!(accept_body["applied_at"].is_string());
+    assert!(accept_body["appliedAt"].is_string());
 
     // A second respond must be rejected as already answered.
     let (second_status, _) = with_body(
@@ -264,7 +259,7 @@ async fn recommendation_can_persist_and_be_answered() {
     .await;
     assert_eq!(second_status, StatusCode::CONFLICT);
 
-    // Rejection without a reason must be a validation error for a pending row.
+    // Rejection without a reason is a validation error.
     let (reject_status, _) = with_body(
         &app,
         "POST",
@@ -276,12 +271,15 @@ async fn recommendation_can_persist_and_be_answered() {
     assert_eq!(reject_status, StatusCode::BAD_REQUEST);
 
     // Verify the recommendation shape is genuinely derived from plan data.
-    assert!(body["expected_return"].is_number());
-    assert!(body["risk_score"].is_number());
-    assert!(body["confidence_score"].is_number());
-    assert!(body["recommended_allocations"].is_array());
-    assert!(body["recommended_allocations"].as_array().unwrap().len() >= 1);
-    assert!(body["generated_at"].is_string());
+    assert!(body["expectedReturn"].is_number());
+    assert!(body["riskScore"].is_number());
+    assert!(body["confidenceScore"].is_number());
+    assert!(body["recommendedAllocations"].is_array());
+    assert!(!body["recommendedAllocations"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(body["generatedAt"].is_string());
 
     // A different wallet must not be able to answer the same recommendation.
     let (other_status, _) = with_body(
@@ -294,8 +292,8 @@ async fn recommendation_can_persist_and_be_answered() {
     .await;
     assert_eq!(other_status, StatusCode::FORBIDDEN);
 
-    // A pending row must accept a valid rejection with reason.
-    let (pending_status, pending_body) = with_body(
+    // The answered row cannot be rejected either.
+    let (answered_status, answered_body) = with_body(
         &app,
         "POST",
         &format!("/api/ai/recommendations/{rec_id}/respond"),
@@ -303,32 +301,56 @@ async fn recommendation_can_persist_and_be_answered() {
         Some(&owner_token),
     )
     .await;
-    assert_eq!(pending_status, StatusCode::CONFLICT);
-    assert_eq!(pending_body["status"], "rejected");
+    assert_eq!(answered_status, StatusCode::CONFLICT);
+    assert!(answered_body["error"].is_string());
+
+    // Fetching again yields a fresh pending recommendation for the same plan.
+    let (fresh_status, fresh_body) = with_body(
+        &app,
+        "GET",
+        &format!("/api/ai/optimize/{plan_id}"),
+        json!({}),
+        Some(&owner_token),
+    )
+    .await;
+    assert_eq!(fresh_status, StatusCode::OK);
+    let fresh_rec_id = fresh_body["id"].as_str().expect("recommendation has an id");
+    assert_ne!(fresh_rec_id, rec_id);
+
+    // A pending row accepts a valid rejection with reason.
+    let (reject_status, reject_body) = with_body(
+        &app,
+        "POST",
+        &format!("/api/ai/recommendations/{fresh_rec_id}/respond"),
+        json!({ "action": "reject", "reason": "changed my mind" }),
+        Some(&owner_token),
+    )
+    .await;
+    assert_eq!(reject_status, StatusCode::OK);
+    assert_eq!(reject_body["status"], "rejected");
+    assert!(reject_body["appliedAt"].is_string());
 
     // Replaying the same rejection still yields CONFLICT.
     let (again_status, again_body) = with_body(
         &app,
         "POST",
-        &format!("/api/ai/recommendations/{rec_id}/respond"),
+        &format!("/api/ai/recommendations/{fresh_rec_id}/respond"),
         json!({ "action": "reject", "reason": "still changed" }),
         Some(&owner_token),
     )
     .await;
     assert_eq!(again_status, StatusCode::CONFLICT);
-    assert_eq!(again_body["status"], "rejected");
-    assert!(again_body["applied_at"].is_string());
+    assert!(again_body["error"].is_string());
 
-    // A reason-less reject on the now-rejected row is still CONFLICT.
-    let (reasonless_status, _) = with_body(
+    // A reason-less reject is a validation error regardless of row state.
+    let (reasonless_status, reasonless_body) = with_body(
         &app,
         "POST",
-        &format!("/api/ai/recommendations/{rec_id}/respond"),
+        &format!("/api/ai/recommendations/{fresh_rec_id}/respond"),
         json!({ "action": "reject" }),
         Some(&owner_token),
     )
     .await;
-    assert_eq!(reasonless_status, StatusCode::CONFLICT);
+    assert_eq!(reasonless_status, StatusCode::BAD_REQUEST);
+    assert!(reasonless_body["error"].is_string());
 }
-
-

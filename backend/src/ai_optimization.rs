@@ -1,3 +1,5 @@
+#![allow(clippy::result_large_err)]
+
 //! AI plan optimisation endpoints (issue #1271).
 //!
 //! `frontend/app/lib/api/aiOptimization.ts` targets recommendation, custom
@@ -105,7 +107,6 @@ struct AiPlanRow {
     owner_address: String,
     token_address: String,
     amount: Decimal,
-    earn_yield: bool,
     yield_rate_bps: i32,
     onchain_plan_id: Option<i64>,
 }
@@ -307,7 +308,8 @@ fn build_allocations(
                 current_percentage: current,
                 recommended_percentage: weight,
                 adjustment_reason: if is_current {
-                    "Plan's existing asset, retained as part of the diversified allocation".to_string()
+                    "Plan's existing asset, retained as part of the diversified allocation"
+                        .to_string()
                 } else {
                     format!(
                         "Higher configured yield per unit of modelled risk ({} bps APY)",
@@ -343,8 +345,8 @@ fn canonical_symbol(token_address: &str) -> String {
 }
 
 async fn resolve_plan(state: &Arc<AppState>, raw: &str) -> Result<AiPlanRow, Response> {
-    const COLUMNS: &str = "id, owner_address, token_address, amount, earn_yield, \
-                           yield_rate_bps, onchain_plan_id";
+    const COLUMNS: &str =
+        "id, owner_address, token_address, amount, yield_rate_bps, onchain_plan_id";
 
     if let Ok(id) = Uuid::parse_str(raw) {
         return match sqlx::query_as::<_, AiPlanRow>(&format!(
@@ -355,7 +357,11 @@ async fn resolve_plan(state: &Arc<AppState>, raw: &str) -> Result<AiPlanRow, Res
         .await
         {
             Ok(Some(plan)) => Ok(plan),
-            Ok(None) => Err((StatusCode::NOT_FOUND, Json(json!({ "error": "Plan not found" }))).into_response()),
+            Ok(None) => Err((
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "Plan not found" })),
+            )
+                .into_response()),
             Err(error) => Err(db_error("load plan", error)),
         };
     }
@@ -373,7 +379,11 @@ async fn resolve_plan(state: &Arc<AppState>, raw: &str) -> Result<AiPlanRow, Res
     .await
     {
         Ok(Some(plan)) => Ok(plan),
-        Ok(None) => Err((StatusCode::NOT_FOUND, Json(json!({ "error": "Plan not found" }))).into_response()),
+        Ok(None) => Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "Plan not found" })),
+        )
+            .into_response()),
         Err(error) => Err(db_error("load plan", error)),
     }
 }
@@ -403,7 +413,12 @@ async fn load_rates(state: &Arc<AppState>) -> Result<HashMap<String, i32>, Respo
 
     Ok(rows
         .into_iter()
-        .map(|row| (canonical_symbol(&row.token_address).to_ascii_lowercase(), row.rate_bps))
+        .map(|row| {
+            (
+                canonical_symbol(&row.token_address).to_ascii_lowercase(),
+                row.rate_bps,
+            )
+        })
         .collect())
 }
 
@@ -482,7 +497,10 @@ pub async fn get_optimization(
         Ok(payload) => payload,
         Err(error) => {
             tracing::error!(error = %error, "Failed to serialise recommendation");
-            return db_error("serialise recommendation", sqlx::Error::Protocol(error.to_string()));
+            return db_error(
+                "serialise recommendation",
+                sqlx::Error::Protocol(error.to_string()),
+            );
         }
     };
 
@@ -659,7 +677,11 @@ pub async fn respond_to_recommendation(
             .into_response();
     }
 
-    let status = if action == "accept" { "accepted" } else { "rejected" };
+    let status = if action == "accept" {
+        "accepted"
+    } else {
+        "rejected"
+    };
     let applied_at = Utc::now();
     let updated = sqlx::query(
         r#"
@@ -702,7 +724,6 @@ mod tests {
             owner_address: "GOWNER".to_string(),
             token_address: token.to_string(),
             amount,
-            earn_yield: true,
             yield_rate_bps: 300,
             onchain_plan_id: Some(7),
         }

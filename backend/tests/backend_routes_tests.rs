@@ -283,10 +283,12 @@ async fn kyc_upload_rejects_invalid_multipart_without_storage() {
 
 #[tokio::test]
 async fn lending_read_routes_are_registered_without_auth() {
-    let shares_uri = format!("/api/lending/shares/GABCDEFABCDEFABCDEFABCDEFABCDEDG");
     let app = setup_app();
 
-    for uri in &["/api/lending/pool-state", &shares_uri] {
+    for uri in &[
+        "/api/lending/pool-state",
+        "/api/lending/shares/GABCDEFABCDEFABCDEFABCDEFABCDEDG",
+    ] {
         let response = status(app.clone(), request("GET", uri, None, None)).await;
         assert_ne!(
             response,
@@ -303,8 +305,7 @@ async fn lending_write_routes_require_auth() {
 
     for uri in &["/api/lending/deposit", "/api/lending/withdraw"] {
         // Missing token: must be registered behind auth.
-        let response =
-            status(app.clone(), request("POST", uri, Some(json!({})), None)).await;
+        let response = status(app.clone(), request("POST", uri, Some(json!({})), None)).await;
         assert_eq!(
             response,
             StatusCode::UNAUTHORIZED,
@@ -319,12 +320,16 @@ async fn lending_write_routes_require_auth() {
     });
     let response = status(
         app.clone(),
-        request("POST", "/api/lending/deposit", Some(bad_body.clone()), Some(&token)),
+        request(
+            "POST",
+            "/api/lending/deposit",
+            Some(bad_body.clone()),
+            Some(&token),
+        ),
     )
     .await;
     assert!(
-        response == StatusCode::BAD_REQUEST
-            || response == StatusCode::UNPROCESSABLE_ENTITY,
+        response == StatusCode::BAD_REQUEST || response == StatusCode::UNPROCESSABLE_ENTITY,
         "missing signed transaction should be a validation error, got {response}"
     );
 }

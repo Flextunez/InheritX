@@ -88,6 +88,7 @@ async fn announcement_crud_round_trip_broadcasts_over_websocket() {
         stellar_submit: inheritx_backend::stellar_submit::StellarSubmitClient::new(
             "https://horizon-testnet.stellar.org".to_string(),
         ),
+        lending: None,
     });
     let app = create_router(state);
     let token = admin_token();
@@ -284,6 +285,7 @@ async fn scheduled_announcements_are_hidden_from_the_public_view() {
         stellar_submit: inheritx_backend::stellar_submit::StellarSubmitClient::new(
             "https://horizon-testnet.stellar.org".to_string(),
         ),
+        lending: None,
     });
     let app = create_router(state);
     let token = admin_token();

@@ -1,3 +1,5 @@
+#![allow(clippy::result_large_err)]
+
 //! Lending-pool API (issue #1270).
 //!
 //! `frontend/app/lib/api/lending.ts` targets pool-state, user-share, deposit
@@ -151,11 +153,9 @@ pub fn address_scval(address: &str) -> Option<ScVal> {
         )))));
     }
     let public_key = stellar_strkey::ed25519::PublicKey::from_string(address).ok()?;
-    Some(ScVal::Address(ScAddress::Account(
-        stellar_xdr::AccountId(stellar_xdr::PublicKey::PublicKeyTypeEd25519(
-            stellar_xdr::Uint256(public_key.0),
-        )),
-    )))
+    Some(ScVal::Address(ScAddress::Account(stellar_xdr::AccountId(
+        stellar_xdr::PublicKey::PublicKeyTypeEd25519(stellar_xdr::Uint256(public_key.0)),
+    ))))
 }
 
 fn strkey_of_scval(value: &ScVal) -> Option<String> {
@@ -304,9 +304,8 @@ impl LendingClient {
     }
 
     pub async fn shares_of(&self, wallet: &str) -> Result<u64, LendingError> {
-        let wallet_scval = address_scval(wallet).ok_or_else(|| {
-            LendingError::Contract(format!("{wallet} is not a Stellar address"))
-        })?;
+        let wallet_scval = address_scval(wallet)
+            .ok_or_else(|| LendingError::Contract(format!("{wallet} is not a Stellar address")))?;
         let value = self
             .submit
             .simulate_contract(
@@ -408,14 +407,14 @@ pub async fn get_user_shares(
     State(state): State<Arc<AppState>>,
     Path(address): Path<String>,
 ) -> Response {
-    if address_scval(&address).is_none() {
-        return bad_request("address must be a Stellar G… or C… strkey");
-    }
-
     let client = match lending_client(&state) {
         Ok(client) => client,
         Err(error) => return error.response(),
     };
+
+    if address_scval(&address).is_none() {
+        return bad_request("address must be a Stellar G… or C… strkey");
+    }
 
     let (snapshot, shares) = match client.pool_state().await {
         Ok(snapshot) => match client.shares_of(&address).await {
@@ -544,15 +543,14 @@ pub async fn deposit(
         Err(error) => return error.response(),
     };
 
-    let invocation =
-        match inspect_lending_invocation(
-            &request.signed_transaction,
-            &client.contract_id,
-            "deposit",
-        ) {
-            Ok(invocation) => invocation,
-            Err(message) => return bad_request(message),
-        };
+    let invocation = match inspect_lending_invocation(
+        &request.signed_transaction,
+        &client.contract_id,
+        "deposit",
+    ) {
+        Ok(invocation) => invocation,
+        Err(message) => return bad_request(message),
+    };
     if invocation.depositor != wallet {
         return (
             StatusCode::FORBIDDEN,
@@ -685,7 +683,9 @@ pub async fn withdraw(
             .into_response();
     }
     let amount = snapshot.assets_for_shares(shares);
-    let available = snapshot.total_deposits.saturating_sub(snapshot.total_borrowed);
+    let available = snapshot
+        .total_deposits
+        .saturating_sub(snapshot.total_borrowed);
     if amount > available {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,

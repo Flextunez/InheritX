@@ -116,19 +116,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .with_soroban(soroban)
                 {
                     Ok(client) => match std::env::var("LENDING_ASSET_ADDRESS") {
-                        Ok(asset) => match inheritx_backend::lending::LendingClient::new(
-                            client, &asset,
-                        ) {
-                            Ok(client) => Some(Arc::new(client)),
-                            Err(e) => {
-                                warn!("Lending endpoints disabled: {e}");
-                                None
+                        Ok(asset) => {
+                            match inheritx_backend::lending::LendingClient::new(client, &asset) {
+                                Ok(client) => Some(Arc::new(client)),
+                                Err(e) => {
+                                    warn!("Lending endpoints disabled: {e}");
+                                    None
+                                }
                             }
-                        },
+                        }
                         Err(_) => {
-                            warn!(
-                                "Lending endpoints disabled: LENDING_ASSET_ADDRESS is not set"
-                            );
+                            warn!("Lending endpoints disabled: LENDING_ASSET_ADDRESS is not set");
                             None
                         }
                     },
